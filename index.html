@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OpenClaw 记忆系统 —— 从代码到理解</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-primary: #0f172a;
+            --bg-secondary: #1e293b;
+            --bg-tertiary: #334155;
+            --text-primary: #f8fafc;
+            --text-secondary: #94a3b8;
+            --accent-warm: #f59e0b;
+            --accent-cool: #06b6d4;
+            --accent-success: #10b981;
+            --border-subtle: #475569;
+            --code-bg: #0d1117;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            font-family: 'Inter', -apple-system, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            line-height: 1.7;
+            overflow-x: hidden;
+        }
+
+        /* Progress Bar */
+        .progress-container {
+            position: fixed;
+            top: 0; left: 0; right: 0;
+            height: 4px;
+            background: var(--bg-secondary);
+            z-index: 1000;
+        }
+        .progress-bar {
+            height: 100%;
+            background: linear-gradient(90deg, var(--accent-warm), var(--accent-cool));
+            width: 0%;
+            transition: width 0.3s ease;
+        }
+
+        /* Navigation */
+        .nav-dots {
+            position: fixed;
+            right: 30px;
+            top: 50%;
+            transform: translateY(-50%);
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            z-index: 100;
+        }
+        .nav-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: var(--bg-tertiary);
+            border: 2px solid var(--border-subtle);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        .nav-dot.active {
+            background: var(--accent-warm);
+            border-color: var(--accent-warm);
+            transform: scale(1.3);
+        }
+        .nav-dot:hover {
+            border-color: var(--accent-cool);
+        }
+
+        /* Sections */
+        .section {
+            min-height: 100vh;
+            padding: 80px 60px;
+            display: flex;
+            align-items: center;
+            position: relative;
+        }
+        .section-content {
+            max-width: 1200px;
+            margin: 0 auto;
+            width: 100%;
+        }
+
+        /* Typography */
+        h1 {
+            font-size: 4rem;
+            font-weight: 700;
+            line-height: 1.1;
+            margin-bottom: 1.5rem;
+            background: linear-gradient(135deg, var(--text-primary), var(--accent-cool));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        h2 {
+            font-size: 2.5rem;
+            font-weight: 600;
+            margin-bottom: 1.5rem;
+            color: var(--text-primary);
+        }
+        h3 {
+            font-size: 1.5rem;
+            font-weight: 500;
+            margin: 2rem 0 1rem;
+            color: var(--accent-warm);
+        }
+        p {
+            font-size: 1.125rem;
+            color: var(--text-secondary);
+            margin-bottom: 1.5rem;
+            max-width: 700px;
+        }
+
+        /* Code Blocks */
+        .code-container {
+            background: var(--code-bg);
+            border-radius: 12px;
+            border: 1px solid var(--border-subtle);
+            overflow: hidden;
+            margin: 2rem 0;
+        }
+        .code-header {
+            background: var(--bg-secondary);
+            padding: 12px 20px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            border-bottom: 1px solid var(--border-subtle);
+        }
+        .code-dot { width: 12px; height: 12px; border-radius: 50%; }
+        .code-dot.red { background: #ef4444; }
+        .code-dot.yellow { background: #f59e0b; }
+        .code-dot.green { background: #10b981; }
+        .code-title { font-size: 0.875rem; color: var(--text-secondary); margin-left: 8px; }
+        pre {
+            padding: 20px;
+            overflow-x: auto;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.9rem;
+            line-height: 1.6;
+        }
+        code {
+            font-family: 'JetBrains Mono', monospace;
+            color: #e6edf3;
+        }
+        .code-comment { color: #8b949e; }
+        .code-keyword { color: #ff7b72; }
+        .code-string { color: #a5d6ff; }
+        .code-function { color: #d2a8ff; }
+
+        /* Side by Side */
+        .split-view {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+            margin: 2rem 0;
+        }
+        .explanation-box {
+            background: var(--bg-secondary);
+            border-radius: 12px;
+            padding: 24px;
+            border-left: 4px solid var(--accent-cool);
+        }
+        .explanation-box h4 {
+            color: var(--accent-cool);
+            font-size: 0.875rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-bottom: 12px;
+        }
+        .explanation-box p {
+            font-size: 1rem;
+            color: var(--text-primary);
+            margin: 0;
+        }
+
+        /* Visual Elements */
+        .visual-box {
+            background: var(--bg-secondary);
+            border-radius: 16px;
+            padding: 40px;
+            margin: 2rem 0;
+            text-align: center;
+        }
+        .flow-diagram {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 20px;
+            flex-wrap: wrap;
+        }
+        .flow-box {
+            background: var(--bg-tertiary);
+            padding: 20px 30px;
+            border-radius: 12px;
+            border: 2px solid var(--accent-cool);
+            font-weight: 500;
+        }
+        .flow-arrow {
+            font-size: 2rem;
+            color: var(--accent-warm);
+        }
+
+        /* Quiz */
+        .quiz-container {
+            background: var(--bg-secondary);
+            border-radius: 16px;
+            padding: 32px;
+            margin: 2rem 0;
+            border: 1px solid var(--border-subtle);
+        }
+        .quiz-question {
+            font-size: 1.25rem;
+            font-weight: 500;
+            margin-bottom: 1.5rem;
+            color: var(--text-primary);
+        }
+        .quiz-options {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .quiz-option {
+            background: var(--bg-tertiary);
+            border: 2px solid var(--border-subtle);
+            border-radius: 10px;
+            padding: 16px 20px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .quiz-option:hover {
+            border-color: var(--accent-cool);
+            background: var(--bg-primary);
+        }
+        .quiz-option.correct {
+            border-color: var(--accent-success);
+            background: rgba(16, 185, 129, 0.1);
+        }
+        .quiz-option.wrong {
+            border-color: #ef4444;
+            background: rgba(239, 68, 68, 0.1);
+        }
+        .quiz-feedback {
+            margin-top: 16px;
+            padding: 16px;
+            border-radius: 8px;
+            display: none;
+        }
+        .quiz-feedback.show { display: block; }
+        .quiz-feedback.correct {
+            background: rgba(16, 185, 129, 0.1);
+            border: 1px solid var(--accent-success);
+        }
+
+        /* Highlight Box */
+        .highlight-box {
+            background: linear-gradient(135deg, rgba(245, 158, 11, 0.1), rgba(6, 182, 212, 0.1));
+            border: 1px solid var(--accent-warm);
+            border-radius: 12px;
+            padding: 24px;
+            margin: 2rem 0;
+        }
+        .highlight-box h4 {
+            color: var(--accent-warm);
+            font-size: 0.875rem;
+            text-transform: uppercase;
+            margin-bottom: 8px;
+        }
+
+        /* Keyboard Nav */
+        .keyboard-hint {
+            position: fixed;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--bg-secondary);
+            padding: 12px 24px;
+            border-radius: 30px;
+            font-size: 0.875rem;
+            color: var(--text-secondary);
+            border: 1px solid var(--border-subtle);
+            z-index: 100;
+        }
+        .keyboard-hint kbd {
+            background: var(--bg-tertiary);
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-family: monospace;
+            margin: 0 4px;
+        }
+
+        /* Responsive */
+        @media (max-width: 900px) {
+            .section { padding: 60px 30px; }
+            h1 { font-size: 2.5rem; }
+            h2 { font-size: 1.75rem; }
+            .split-view { grid-template-columns: 1fr; }
+            .nav-dots { right: 15px; }
+        }
+    </style>
+</head>
+<body>
+    <!-- Progress Bar -->
+    <div class="progress-container">
+        <div class="progress-bar" id="progressBar"></div>
+    </div>
+
+    <!-- Navigation Dots -->
+    <div class="nav-dots">
+        <div class="nav-dot active" data-section="0"></div>
+        <div class="nav-dot" data-section="1"></div>
+        <div class="nav-dot" data-section="2"></div>
+        <div class="nav-dot" data-section="3"></div>
+        <div class="nav-dot" data-section="4"></div>
+        <div class="nav-dot" data-section="5"></div>
+        <div class="nav-dot" data-section="6"></div>
+    </div>
+
+    <!-- Section 1: Welcome -->
+    <section class="section" id="section-0">
+        <div class="section-content">
+            <h1>OpenClaw 记忆系统</h1>
+            <p style="font-size: 1.25rem; max-width: 800px;">
+                想象一下：你和 AI 助手聊了一整天，它帮你写了代码、查了资料、安排了日程。
+                第二天醒来，它却忘得一干二净——就像从未见过你一样。
+            </p>
+            <p>
+                <strong style="color: var(--accent-warm);">这就是记忆系统要解决的问题。</strong>
+            </p>
+            <p>
+                这个课程会带你深入理解 OpenClaw 的记忆增强系统——
+                不是作为程序员，而是作为一个想要让 AI 真正"记住"你的<strong> vibe coder </strong>。
+            </p>
+            <div class="highlight-box" style="margin-top: 3rem;">
+                <h4>🎯 你会学到什么</h4>
+                <p style="margin: 0; color: var(--text-primary);">
+                    如何判断 AI 是否真的"记住"了 · 怎样设计记忆让 AI 更聪明 · 
+                    遇到记忆故障时如何排查 · 如何让 AI 从你的长期记忆中学习
+                </p>
+            </div>
+        </div>
+    </section>
+
+    <!-- Section 2: What It Does -->
+    <section class="section" id="section-1">
+        <div class="section-content">
+            <h2>这个系统做什么？</h2>
+            <p>
+                想象你正在和 AI 助手 Billy 聊天。你说："昨天我们讨论的那个股票分析工具，
+                我想再看看。"
+            </p>
+            <p>
+                <strong>如果没有记忆系统：</strong> Billy 一脸茫然："什么工具？我们今天才认识。"
+            </p>
+            <p>
+                <strong>有了记忆系统：</strong> Billy 立刻调取昨天的对话记录：
+                "你说的是 AI Stock Analyst 那个 skill 吧？我们当时讨论了它的 7 大核心功能..."
+            </p>
+
+            <div class="visual-box">
+                <h3 style="color: var(--text-primary); margin-bottom: 2rem;">记忆系统工作流程</h3>
+                <div class="flow-diagram">
+                    <div class="flow-box">你发送消息</div>
+                    <span class="flow-arrow">→</span>
+                    <div class="flow-box" style="border-color: var(--accent-warm);">AI 思考回复</div>
+                    <span class="flow-arrow">→</span>
+                    <div class="flow-box" style="border-color: var(--accent-success);">保存到记忆</div>
+                    <span class="flow-arrow">→</span>
+                    <div class="flow-box">下次对话调用</div>
+                </div>
+            </div>
+
+            <div class="split-view">
+                <div class="code-container">
+                    <div class="code-header">
+                        <span class="code-dot red"></span>
+                        <span class="code-dot yellow"></span>
+                        <span class="code-dot green"></span>
+                        <span class="code-title">API 端点：保存记忆</span>
+                    </div>
+                    <pre><code><span class="code-comment">// 当你和 AI 对话时，系统会发送这个请求</span>
+<span class="code-keyword">POST</span> /api/memory
+{
+  <span class="code-string">"type"</span>: <span class="code-string">"conversation"</span>,
+  <span class="code-string">"content"</span>: <span class="code-string">"用户想查看股票分析工具"</span>,
+  <span class="code-string">"metadata"</span>: {
+    <span class="code-string">"userId"</span>: <span class="code-string">"yang"</span>,
+    <span class="code-string">"important"</span>: <span class="code-keyword">true</span>
+  }
+}</code></pre>
+                </div>
+                <div class="explanation-box">
+                    <h4>💡 大白话解释</h4>
+                    <p>
+                        这就像你和朋友聊天时，有人在旁边做笔记。<br><br>
+                        <strong>type</strong> = 这是什么类型的信息<br>
+                        <strong>content</strong> = 具体内容<br>
+                        <strong>metadata</strong> = 额外标签（谁说的、重不重要）<br><br>
+                        标记为 <code style="background: var(--bg-tertiary); padding: 2px 6px; border-radius: 4px;">important: true</code> 的内容会永久保存，其他内容按日期归档。
+                    </p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Section 3: Meet the Actors -->
+    <section class="section" id="section-2">
+        <div class="section-content">
+            <h2>认识核心组件</h2>
+            <p>
+                这个系统就像一个小型图书馆。让我们认识一下工作人员：
+            </p>
+
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px; margin: 2rem 0;">
+                <div class="explanation-box" style="border-left-color: var(--accent-success);">
+                    <h4 style="color: var(--accent-success);">📡 Express Server</h4>
+                    <p>前台接待员。接收所有请求，决定把任务交给谁处理。</p>
+                    <code style="font-size: 0.8rem; color: var(--text-secondary);">const app = express();</code>
+                </div>
+                <div class="explanation-box" style="border-left-color: var(--accent-warm);">
+                    <h4 style="color: var(--accent-warm);">🧠 MemoryService</h4>
+                    <p>图书管理员。真正干活的人：存记忆、取记忆、整理档案。</p>
+                    <code style="font-size: 0.8rem; color: var(--text-secondary);">class MemoryService</code>
+                </div>
+                <div class="explanation-box" style="border-left-color: #ec4899;">
+                    <h4 style="color: #ec4899;">📁 File Storage</h4>
+                    <p>档案室。所有记忆最终以文件形式保存在这里。</p>
+                    <code style="font-size: 0.8rem; color: var(--text-secondary);">memory/2026-03-24.md</code>
+                </div>
+            </div>
+
+            <h3>Express 服务器的"接待流程"</h3>
+            <div class="split-view">
+                <div class="code-container">
+                    <div class="code-header">
+                        <span class="code-title">src/index.js - 路由配置</span>
+                    </div>
+                    <pre><code><span class="code-comment">// 保存记忆的端点</span>
+app.<span class="code-function">post</span>(<span class="code-string">'/api/memory'</span>, (req, res) => {
+  <span class="code-comment">// 处理保存逻辑...</span>
+});
+
+<span class="code-comment">// 检索记忆的端点</span>
+app.<span class="code-function">get</span>(<span class="code-string">'/api/memory/retrieve'</span>, (req, res) => {
+  <span class="code-comment">// 处理检索逻辑...</span>
+});
+
+<span class="code-comment">// 健康检查</span>
+app.<span class="code-function">get</span>(<span class="code-string">'/api/health'</span>, (req, res) => {
+  res.<span class="code-function">json</span>({ <span class="code-string">status</span>: <span class="code-string">'ok'</span> });
+});</code></pre>
+                </div>
+                <div class="explanation-box">
+                    <h4>🎯 路由 = 服务窗口</h4>
+                    <p>
+                        想象政府办事大厅的不同窗口：<br><br>
+                        <strong>POST /api/memory</strong> = "存档案"窗口<br>
+                        <strong>GET /api/memory/retrieve</strong> = "查档案"窗口<br>
+                        <strong>GET /api/health</strong> = "前台咨询"窗口<br><br>
+                        每个 <code style="background: var(--bg-tertiary); padding: 2px 6px; border-radius: 4px;">app.post()</code> 或 <code style="background: var(--bg-tertiary); padding: 2px 6px; border-radius: 4px;">app.get()</code> 就是开设一个新窗口。
+                    </p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Section 4: How Pieces Talk -->
+    <section class="section" id="section-3">
+        <div class="section-content">
+            <h2>组件如何对话？</h2>
+            <p>
+                记忆系统使用 <strong>REST API</strong> 进行通信。别被术语吓到——
+                这就像餐厅点餐的标准流程。
+            </p>
+
+            <div class="visual-box">
+                <h3 style="margin-bottom: 2rem;">REST API 比喻：餐厅点餐</h3>
+                <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 30px;">
+                    <div>
+                        <div style="font-size: 3rem; margin-bottom: 1rem;">🧑‍🍳</div>
+                        <h4 style="color: var(--accent-warm);">POST</h4>
+                        <p style="font-size: 0.9rem;">"请做一道菜"<br>提交新数据</p>
+                    </div>
+                    <div>
+                        <div style="font-size: 3rem; margin-bottom: 1rem;">👀</div>
+                        <h4 style="color: var(--accent-cool);">GET</h4>
+                        <p style="font-size: 0.9rem;">"菜单给我看看"<br>获取数据</p>
+                    </div>
+                    <div>
+                        <div style="font-size: 3rem; margin-bottom: 1rem;">📋</div>
+                        <h4 style="color: var(--accent-success);">JSON</h4>
+                        <p style="font-size: 0.9rem;">"标准化的点菜单"<br>数据格式</p>
+                    </div>
+                </div>
+            </div>
+
+            <h3>数据流动的完整路径</h3>
+            <div class="split-view">
+                <div class="code-container">
+                    <div class="code-header">
+                        <span class="code-title">MemoryService 核心方法</span>
+                    </div>
+                    <pre><code><span class="code-keyword">async</span> <span class="code-function">saveMemory</span>(type, content, metadata) {
+  <span class="code-comment">// 1. 创建记忆条目</span>
+  <span class="code-keyword">const</span> entry = {
+    id: Date.<span class="code-function">now</span>().<span class="code-function">toString</span>(),
+    timestamp: <span class="code-keyword">new</span> <span class="code-function">Date</span>().<span class="code-function">toISOString</span>(),
+    type, content, metadata
+  };
+
+  <span class="code-comment">// 2. 保存到每日文件</span>
+  <span class="code-keyword">const</span> today = <span class="code-keyword">new</span> <span class="code-function">Date</span>().<span class="code-function">toISOString</span>().<span class="code-function">split</span>(<span class="code-string">'T'</span>)[0];
+  <span class="code-keyword">const</span> dailyFile = path.<span class="code-function">join</span>(<span class="code-keyword">this</span>.memoryDir, <span class="code-string">`${today}.md`</span>);
+  
+  <span class="code-keyword">await</span> fs.<span class="code-function">appendFile</span>(dailyFile, entryText, <span class="code-string">'utf8'</span>);
+
+  <span class="code-comment">// 3. 重要记忆同时存长期档案</span>
+  <span class="code-keyword">if</span> (metadata.important) {
+    <span class="code-keyword">await</span> fs.<span class="code-function">appendFile</span>(<span class="code-keyword">this</span>.memoryFile, entryText, <span class="code-string">'utf8'</span>);
+  }
+}</code></pre>
+                </div>
+                <div class="explanation-box">
+                    <h4>🔍 数据流解析</h4>
+                    <p>
+                        <strong>Step 1: 包装信息</strong><br>
+                        给记忆贴上标签：ID、时间戳、类型、内容<br><br>
+                        
+                        <strong>Step 2: 日常归档</strong><br>
+                        按日期存入当天的文件（就像日记本）<br><br>
+                        
+                        <strong>Step 3: 重要备份</strong><br>
+                        如果标记为重要，同时存入永久档案（MEMORY.md）<br><br>
+                        
+                        <span style="color: var(--accent-warm);">💡 妙处：</span>日常记忆不 clutter 永久档案，重要信息永不丢失。
+                    </p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Section 5: Memory System -->
+    <section class="section" id="section-4">
+        <div class="section-content">
+            <h2>存储系统的设计智慧</h2>
+            <p>
+                这个系统最聪明的地方在于它的<strong>双重存储策略</strong>。
+                就像你的大脑：短期记忆（今天的事）和长期记忆（重要的人生经历）。
+            </p>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin: 2rem 0;">
+                <div class="visual-box" style="background: linear-gradient(135deg, rgba(6,182,212,0.1), transparent);">
+                    <h3 style="color: var(--accent-cool);">📅 每日记忆</h3>
+                    <p style="color: var(--text-secondary);">记忆/2026-03-24.md</p>
+                    <ul style="text-align: left; margin-top: 1rem; color: var(--text-primary);">
+                        <li>所有对话都记录</li>
+                        <li>按日期自动归档</li>
+                        <li>方便查看"昨天聊了什么"</li>
+                    </ul>
+                </div>
+                <div class="visual-box" style="background: linear-gradient(135deg, rgba(245,158,11,0.1), transparent);">
+                    <h3 style="color: var(--accent-warm);">⭐ 长期记忆</h3>
+                    <p style="color: var(--text-secondary);">MEMORY.md</p>
+                    <ul style="text-align: left; margin-top: 1rem; color: var(--text-primary);">
+                        <li>仅保存重要信息</li>
+                        <li>跨会话永久保留</li>
+                        <li>AI 每次启动都读取</li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="code-container">
+                <div class="code-header">
+                    <span class="code-title">检索记忆：搜索逻辑</span>
+                </div>
+                <pre><code><span class="code-comment">// 系统如何找到相关记忆？</span>
+<span class="code-keyword">async</span> <span class="code-function">retrieveMemory</span>(query, userId, type) {
+  <span class="code-comment">// 1. 读取长期记忆文件</span>
+  <span class="code-keyword">const</span> content = <span class="code-keyword">await</span> fs.<span class="code-function">readFile</span>(<span class="code-keyword">this</span>.memoryFile, <span class="code-string">'utf8'</span>);
+  
+  <span class="code-comment">// 2. 按行分割，逐行检查</span>
+  <span class="code-keyword">const</span> lines = content.<span class="code-function">split</span>(<span class="code-string">'\n'</span>);
+  
+  <span class="code-comment">// 3. 简单关键词匹配（简化版）</span>
+  <span class="code-keyword">for</span> (<span class="code-keyword">let</span> i = 0; i < lines.length; i++) {
+    <span class="code-keyword">if</span> (lines[i].<span class="code-function">includes</span>(query)) {
+      <span class="code-comment">// 找到了！提取完整条目</span>
+      <span class="code-keyword">const</span> entry = lines.<span class="code-function">slice</span>(entryStart, entryEnd).<span class="code-function">join</span>(<span class="code-string">'\n'</span>);
+      relevantMemories.<span class="code-function">push</span>({ content: entry, score: 0.8 });
+    }
+  }
+}</code></pre>
+            </div>
+
+            <div class="highlight-box">
+                <h4>🧠 Vibe Coder 必知</h4>
+                <p style="margin: 0; color: var(--text-primary);">
+                    当你让 AI "记住"某事时，问自己：<br>
+                    这是需要长期保存的知识（存 MEMORY.md）还是只是今天的上下文（存每日文件）？<br>
+                    <span style="color: var(--accent-warm);">正确使用 metadata.important 标记，能让 AI 更智能地管理记忆。</span>
+                </p>
+            </div>
+        </div>
+    </section>
+
+    <!-- Section 6: Quiz -->
+    <section class="section" id="section-5">
+        <div class="section-content">
+            <h2>测试你的理解</h2>
+            <p>这些问题不是为了考你背诵，而是测试你能否<strong>运用</strong>学到的知识。</p>
+
+            <div class="quiz-container">
+                <div class="quiz-question">Q1: 用户说"帮我记住我持有阿里巴巴股票，成本价 153"，这个信息应该如何存储？</div>
+                <div class="quiz-options">
+                    <div class="quiz-option" data-correct="true" onclick="checkAnswer(this)">
+                        <span>A.</span> type: "investment", important: true（需要永久记住）
+                    </div>
+                    <div class="quiz-option" data-correct="false" onclick="checkAnswer(this)">
+                        <span>B.</span> type: "chat", important: false（只是闲聊）
+                    </div>
+                    <div class="quiz-option" data-correct="false" onclick="checkAnswer(this)">
+                        <span>C.</span> 不存储，每次重新问用户
+                    </div>
+                </div>
+                <div class="quiz-feedback" id="feedback1"></div>
+            </div>
+
+            <div class="quiz-container">
+                <div class="quiz-question">Q2: AI 说"我记得你昨天提过这个"，但实际上是上周提的。哪里可能出了问题？</div>
+                <div class="quiz-options">
+                    <div class="quiz-option" data-correct="false" onclick="checkAnswer(this)">
+                        <span>A.</span> 系统崩溃了
+                    </div>
+                    <div class="quiz-option" data-correct="true" onclick="checkAnswer(this)">
+                        <span>B.</span> 检索时只搜索了最近几天的文件，没有查长期记忆
+                    </div>
+                    <div class="quiz-option" data-correct="false" onclick="checkAnswer(this)">
+                        <span>C.</span> 用户记错了
+                    </div>
+                </div>
+                <div class="quiz-feedback" id="feedback2"></div>
+            </div>
+
+            <div class="quiz-container">
+                <div class="quiz-question">Q3: 你想让 AI 在每次对话开始时都知道你的身份和偏好，最佳实践是？</div>
+                <div class="quiz-options">
+                    <div class="quiz-option" data-correct="false" onclick="checkAnswer(this)">
+                        <span>A.</span> 每次对话手动告诉 AI
+                    </div>
+                    <div class="quiz-option" data-correct="true" onclick="checkAnswer(this)">
+                        <span>B.</span> 把这些信息标记为 important，存入 MEMORY.md，让系统自动加载
+                    </div>
+                    <div class="quiz-option" data-correct="false" onclick="checkAnswer(this)">
+                        <span>C.</span> 存到每日记忆文件
+                    </div>
+                </div>
+                <div class="quiz-feedback" id="feedback3"></div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Section 7: Conclusion -->
+    <section class="section" id="section-6">
+        <div class="section-content">
+            <h2>你已经理解了</h2>
+            <p style="font-size: 1.25rem;">
+                恭喜你走完这段旅程！现在你知道了：
+            </p>
+            
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 24px; margin: 3rem 0;">
+                <div class="explanation-box">
+                    <h4>✅ REST API</h4>
+                    <p>软件之间的"点餐系统"，GET 是查看，POST 是提交</p>
+                </div>
+                <div class="explanation-box">
+                    <h4>✅ 双重存储</h4>
+                    <p>每日文件 + 长期记忆 = 既完整又不冗余</p>
+                </div>
+                <div class="explanation-box">
+                    <h4>✅ Express 路由</h4>
+                    <p>每个端点就是一个服务窗口，处理特定请求</p>
+                </div>
+                <div class="explanation-box">
+                    <h4>✅ metadata 标记</h4>
+                    <p>important: true 决定信息的去留</p>
+                </div>
+            </div>
+
+            <div class="highlight-box" style="margin-top: 3rem;">
+                <h4>🚀 下一步</h4>
+                <p style="margin: 0; color: var(--text-primary);">
+                    下次你和 AI 互动时，思考一下：<br>
+                    "这个信息应该让它记多久？"<br>
+                    "用什么关键词标记，方便以后找到？"<br><br>
+                    <strong>这就是 vibe coding 的精髓——不是写代码，而是懂得如何指挥代码。</strong>
+                </p>
+            </div>
+
+            <p style="margin-top: 3rem; color: var(--text-secondary); font-size: 0.9rem;">
+                Built with codebase-to-course skill by Zara<br>
+                Analyzing: billyyangmacmini/openclaw-memory-enhancement
+            </p>
+        </div>
+    </section>
+
+    <!-- Keyboard Hint -->
+    <div class="keyboard-hint">
+        使用 <kbd>↑</kbd> <kbd>↓</kbd> 或 <kbd>Space</kbd> 翻页
+    </div>
+
+    <script>
+        // Progress Bar
+        function updateProgress() {
+            const sections = document.querySelectorAll('.section');
+            const scrollTop = window.scrollY;
+            const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+            const progress = (scrollTop / docHeight) * 100;
+            document.getElementById('progressBar').style.width = progress + '%';
+
+            // Update nav dots
+            sections.forEach((section, index) => {
+                const rect = section.getBoundingClientRect();
+                const dot = document.querySelector(`.nav-dot[data-section="${index}"]`);
+                if (rect.top <= window.innerHeight / 2 && rect.bottom >= window.innerHeight / 2) {
+                    document.querySelectorAll('.nav-dot').forEach(d => d.classList.remove('active'));
+                    dot.classList.add('active');
+                }
+            });
+        }
+
+        window.addEventListener('scroll', updateProgress);
+
+        // Navigation
+        document.querySelectorAll('.nav-dot').forEach(dot => {
+            dot.addEventListener('click', () => {
+                const section = document.getElementById(`section-${dot.dataset.section}`);
+                section.scrollIntoView({ behavior: 'smooth' });
+            });
+        });
+
+        // Keyboard Navigation
+        let currentSection = 0;
+        const sections = document.querySelectorAll('.section');
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowDown' || e.key === ' ') {
+                e.preventDefault();
+                currentSection = Math.min(currentSection + 1, sections.length - 1);
+                sections[currentSection].scrollIntoView({ behavior: 'smooth' });
+            } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                currentSection = Math.max(currentSection - 1, 0);
+                sections[currentSection].scrollIntoView({ behavior: 'smooth' });
+            }
+        });
+
+        // Quiz
+        function checkAnswer(option) {
+            const container = option.closest('.quiz-container');
+            const options = container.querySelectorAll('.quiz-option');
+            const feedback = container.querySelector('.quiz-feedback');
+            
+            options.forEach(opt => {
+                opt.style.pointerEvents = 'none';
+                if (opt.dataset.correct === 'true') {
+                    opt.classList.add('correct');
+                } else if (opt === option && opt.dataset.correct !== 'true') {
+                    opt.classList.add('wrong');
+                }
+            });
+
+            feedback.classList.add('show', 'correct');
+            if (option.dataset.correct === 'true') {
+                feedback.innerHTML = '✅ 正确！这就是 vibe coder 的思考方式——根据场景判断，而不是死记硬背。';
+            } else {
+                feedback.innerHTML = '❌ 不完全对。想想这个信息的用途和保存时长，再试一次。';
+            }
+        }
+    </script>
+</body>
+</html>
